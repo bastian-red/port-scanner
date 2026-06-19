@@ -1,5 +1,9 @@
 # Runtime: the scanner uses only the Python standard library (socket,
-# concurrent.futures, argparse), so there are no runtime dependencies.
-
-# Development / testing
+# concurrent.futures, ipaddress, argparse), so there are no runtime
+# dependencies.
+#
+# Development / testing. Prefer `pip install -e ".[dev]"`, which installs the
+# package plus everything below from pyproject.toml.
 pytest>=8.0
+ruff>=0.5
+mypy>=1.8

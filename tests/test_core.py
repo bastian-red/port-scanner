@@ -10,11 +10,14 @@ import threading
 import pytest
 
 from scanner.core import (
+    HostReport,
     PortState,
     ScanConfig,
     parse_ports,
     resolve_service,
+    resolve_target,
     scan,
+    scan_many,
     scan_port,
 )
 
@@ -52,6 +55,23 @@ class TestResolveService:
 
     def test_unknown_port_returns_none(self):
         assert resolve_service(1) is None or isinstance(resolve_service(1), str)
+
+
+class TestResolveTarget:
+    def test_ipv4_literal(self):
+        target = resolve_target("127.0.0.1")
+        assert target.family == socket.AF_INET
+        assert target.address == "127.0.0.1"
+
+    @pytest.mark.skipif(not socket.has_ipv6, reason="IPv6 unavailable")
+    def test_ipv6_literal(self):
+        target = resolve_target("::1")
+        assert target.family == socket.AF_INET6
+        assert target.address == "::1"
+
+    def test_unresolvable_host_raises(self):
+        with pytest.raises(ValueError):
+            resolve_target("nonexistent.invalid.")
 
 
 @pytest.fixture
@@ -97,13 +117,13 @@ def closed_port():
 class TestScanPort:
     def test_open_port_is_detected(self, listening_port):
         config = ScanConfig(timeout=1.0)
-        result = scan_port("127.0.0.1", listening_port, config)
+        result = scan_port(resolve_target("127.0.0.1"), listening_port, config)
         assert result.state is PortState.OPEN
         assert result.port == listening_port
 
     def test_closed_port_is_detected(self, closed_port):
         config = ScanConfig(timeout=1.0)
-        result = scan_port("127.0.0.1", closed_port, config)
+        result = scan_port(resolve_target("127.0.0.1"), closed_port, config)
         assert result.state is PortState.CLOSED
 
 
@@ -119,3 +139,55 @@ class TestScan:
     def test_unresolvable_host_raises(self):
         with pytest.raises(ValueError):
             list(scan("nonexistent.invalid.", [80], ScanConfig(timeout=1.0)))
+
+    def test_on_progress_fires_once_per_port(self, listening_port, closed_port):
+        ticks = []
+        list(
+            scan(
+                "127.0.0.1",
+                [listening_port, closed_port],
+                ScanConfig(timeout=1.0),
+                on_progress=lambda: ticks.append(1),
+            )
+        )
+        assert len(ticks) == 2
+
+
+class TestScanMany:
+    def test_scans_multiple_ports_with_timing(self, listening_port, closed_port):
+        summary = scan_many(
+            ["127.0.0.1"],
+            [listening_port, closed_port],
+            ScanConfig(timeout=1.0),
+        )
+        assert summary.hosts_scanned == 1
+        assert summary.ports_scanned == 2
+        assert summary.duration >= 0
+        assert len(summary.reports) == 1
+        report = summary.reports[0]
+        assert report.error is None
+        assert report.open_count() == 1
+
+    def test_unresolvable_host_recorded_not_raised(self, listening_port):
+        summary = scan_many(
+            ["nonexistent.invalid.", "127.0.0.1"],
+            [listening_port],
+            ScanConfig(timeout=1.0),
+        )
+        assert summary.hosts_scanned == 2
+        bad, good = summary.reports
+        assert isinstance(bad, HostReport)
+        assert bad.error is not None
+        assert good.error is None
+        assert good.open_count() == 1
+
+    def test_progress_total_matches_even_with_failures(self, listening_port):
+        ticks = []
+        scan_many(
+            ["nonexistent.invalid.", "127.0.0.1"],
+            [listening_port],
+            ScanConfig(timeout=1.0),
+            on_progress=lambda: ticks.append(1),
+        )
+        # One tick for the failed host's would-be port, one for the real scan.
+        assert len(ticks) == 2

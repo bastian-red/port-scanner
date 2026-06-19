@@ -14,11 +14,15 @@ Scanning systems without permission may be illegal in your jurisdiction.
 ## Features
 
 - TCP connect scan (full three-way handshake, no privileges required)
+- IPv4 and IPv6 targets (resolved via `getaddrinfo`)
+- Multiple targets in one run, including CIDR blocks (e.g. `192.168.1.0/24`)
 - Flexible port specification: single ports, lists, and ranges
 - Concurrent scanning via a thread pool for speed
-- Optional banner grabbing on open ports
+- Live progress counter and a timing summary (ports scanned, elapsed time)
+- Optional protocol-aware banner grabbing on open ports (HTTP probe for web ports)
 - Service name resolution from the system services database
 - Output as a human-readable table or JSON
+- Installable as a `port-scanner` console command
 
 ### A note on SYN scanning
 
@@ -41,38 +45,51 @@ git clone <your-repo-url>
 cd port-scanner
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[dev]"   # installs the package, the `port-scanner` command, and dev tools
 ```
+
+Once installed you can run either `port-scanner ...` or `python main.py ...`;
+they are equivalent.
 
 ## Usage
 
 ```bash
 # Scan the default range (1-1024)
-python main.py 127.0.0.1
+port-scanner 127.0.0.1
 
 # Scan specific ports
-python main.py 127.0.0.1 -p 22,80,443
+port-scanner 127.0.0.1 -p 22,80,443
+
+# IPv6 target
+port-scanner ::1 -p 1-1024
+
+# Scan a whole subnet (CIDR) and several hosts at once
+port-scanner 192.168.1.0/24 10.0.0.5 -p 22,80,443
 
 # Scan a range with banner grabbing
-python main.py 127.0.0.1 -p 1-1024 --banner
+port-scanner 127.0.0.1 -p 1-1024 --banner
 
-# Tune concurrency and timeout, export JSON to a file
-python main.py 127.0.0.1 -p 1-65535 --workers 500 --timeout 0.5 \
-    --format json -o scan.json
+# Tune concurrency and timeout, export JSON to a file (no progress noise)
+port-scanner 127.0.0.1 -p 1-65535 --workers 500 --timeout 0.5 \
+    --format json -o scan.json --no-progress
 ```
 
 ### Options
 
-| Flag                | Description                                          | Default |
-| ------------------- | ---------------------------------------------------- | ------- |
-| `host`              | Target hostname or IP address (positional)           | -       |
-| `-p`, `--ports`     | Ports to scan, e.g. `22,80,443` or `1-1024`          | 1-1024  |
-| `-t`, `--timeout`   | Per-port connection timeout in seconds               | 1.0     |
-| `-w`, `--workers`   | Maximum concurrent worker threads                    | 100     |
-| `-b`, `--banner`    | Attempt banner grabbing on open ports                | off     |
-| `-f`, `--format`    | Output format: `text` or `json`                      | text    |
-| `-o`, `--output`    | Write output to a file instead of stdout             | stdout  |
-| `--all`             | In text format, also show closed and filtered ports  | off     |
+| Flag                | Description                                            | Default |
+| ------------------- | ------------------------------------------------------ | ------- |
+| `targets`           | One or more hosts: hostname, IP, or CIDR (positional)  | -       |
+| `-p`, `--ports`     | Ports to scan, e.g. `22,80,443` or `1-1024`            | 1-1024  |
+| `-t`, `--timeout`   | Per-port connection timeout in seconds                 | 1.0     |
+| `-w`, `--workers`   | Maximum concurrent worker threads                      | 100     |
+| `-b`, `--banner`    | Attempt banner grabbing on open ports                  | off     |
+| `-f`, `--format`    | Output format: `text` or `json`                        | text    |
+| `-o`, `--output`    | Write output to a file instead of stdout               | stdout  |
+| `--all`             | In text format, also show closed and filtered ports    | off     |
+| `--no-progress`     | Disable the live progress counter on stderr            | off     |
+
+The progress counter is written to stderr and is shown only on an interactive
+terminal, so it never pollutes piped or redirected output.
 
 ### Example output
 
@@ -81,6 +98,8 @@ Scan report for 127.0.0.1
 PORT    STATE     SERVICE         BANNER
 22      open      ssh             SSH-2.0-OpenSSH_9.2
 80      open      http            Server: nginx
+
+Scanned 1024 ports across 1 host in 0.83s
 ```
 
 ## Architecture
@@ -89,13 +108,18 @@ PORT    STATE     SERVICE         BANNER
 port-scanner/
 ├── scanner/
 │   ├── __init__.py     # package exports
-│   ├── core.py         # port parsing and concurrent scan logic
-│   ├── banner.py       # banner grabbing on open sockets
+│   ├── cli.py          # argparse CLI, progress, exit codes
+│   ├── core.py         # resolution, port parsing, concurrent scan logic
+│   ├── targets.py      # host/CIDR expansion
+│   ├── banner.py       # protocol-aware banner grabbing on open sockets
 │   └── output.py       # text and JSON formatting
 ├── tests/
-│   ├── test_core.py    # parsing and scan behavior
+│   ├── test_core.py    # parsing, resolution, and scan behavior
+│   ├── test_targets.py # target/CIDR expansion
+│   ├── test_banner.py  # banner grabbing
 │   └── test_output.py  # formatting behavior
-├── main.py             # argparse CLI entry point
+├── main.py             # thin wrapper around scanner.cli
+├── pyproject.toml      # packaging, console script, ruff/mypy config
 ├── requirements.txt
 ├── pytest.ini
 └── README.md
@@ -103,11 +127,15 @@ port-scanner/
 
 The scan flow:
 
-1. `main.py` parses CLI arguments and builds a `ScanConfig`.
-2. `core.scan` resolves the host, then dispatches one `scan_port` call per
-   port across a `ThreadPoolExecutor`, yielding results as they complete.
-3. For open ports, `banner.grab_banner` optionally reads a service banner.
-4. `output` renders the collected `ScanResult` objects as text or JSON.
+1. `cli` parses CLI arguments, expands targets via `targets.expand_targets`,
+   and builds a `ScanConfig`.
+2. `core.scan_many` resolves each host (`getaddrinfo`, IPv4/IPv6), then
+   dispatches one `scan_port` call per port across a `ThreadPoolExecutor`,
+   collecting results and timing the run.
+3. For open ports, `banner.grab_banner` optionally reads a service banner,
+   choosing an HTTP probe for common web ports.
+4. `output` renders the `ScanSummary` as text (one table per host plus a
+   timing footer) or JSON.
 
 ## Running the tests
 

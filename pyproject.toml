@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "port-scanner"
+version = "0.2.0"
+description = "Concurrent TCP connect port scanner (educational use)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["security", "port-scanner", "networking", "educational"]
+# Runtime uses only the Python standard library.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.8"]
+
+[project.scripts]
+port-scanner = "scanner.cli:main"
+
+[tool.setuptools]
+packages = ["scanner"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py39"
+
+[tool.ruff.lint]
+# The code intentionally uses `from __future__ import annotations` with
+# typing.List/Optional to stay readable on Python 3.9, so the pyupgrade (UP)
+# rules are not enabled.
+select = ["E", "F", "I", "B"]
+
+[tool.mypy]
+warn_redundant_casts = true
+disallow_untyped_defs = false
+ignore_missing_imports = true
