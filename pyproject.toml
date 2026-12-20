@@ -7,7 +7,7 @@ name = "port-scanner"
 version = "0.2.0"
 description = "Concurrent TCP connect port scanner (educational use)."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 keywords = ["security", "port-scanner", "networking", "educational"]
 # Runtime uses only the Python standard library.
@@ -24,7 +24,7 @@ packages = ["scanner"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 # The code intentionally uses `from __future__ import annotations` with
