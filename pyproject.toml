@@ -14,7 +14,7 @@ keywords = ["security", "port-scanner", "networking", "educational"]
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=9.2.0", "ruff>=0.5", "mypy>=2.5.0"]
+dev = ["pytest>=9.2.0", "ruff>=0.17.8", "mypy>=2.5.0"]
 
 [project.scripts]
 port-scanner = "scanner.cli:main"
