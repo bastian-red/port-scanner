@@ -224,8 +224,7 @@ def _scan_resolved(
     worker_count = max(1, min(config.workers, len(port_list)))
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
         futures = {
-            executor.submit(scan_port, target, port, config): port
-            for port in port_list
+            executor.submit(scan_port, target, port, config): port for port in port_list
         }
         for future in as_completed(futures):
             result = future.result()
@@ -265,9 +264,7 @@ def scan_many(
             continue
 
         results = list(_scan_resolved(target, port_list, config, on_progress))
-        reports.append(
-            HostReport(host=host, resolved=target.address, results=results)
-        )
+        reports.append(HostReport(host=host, resolved=target.address, results=results))
 
     duration = time.perf_counter() - started
     return ScanSummary(

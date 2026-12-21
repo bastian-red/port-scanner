@@ -1,5 +1,7 @@
 # Port Scanner
 
+[![CI](https://github.com/bastian-red/port-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/bastian-red/port-scanner/actions/workflows/ci.yml)
+
 A concurrent TCP port scanner written in Python using only the standard
 library. It identifies open ports on a host to help you understand service
 enumeration and attack surface, the same concept behind tools like Nmap.
