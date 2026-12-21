@@ -36,7 +36,7 @@ open; they differ in how the handshake is completed.
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.11 or newer
 - No runtime dependencies (standard library only)
 - `pytest` for running the test suite
 
