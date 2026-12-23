@@ -53,6 +53,8 @@ pip install -e ".[dev]"   # installs the package, the `port-scanner` command, an
 Once installed you can run either `port-scanner ...` or `python main.py ...`;
 they are equivalent.
 
+![Scanning loopback with banner grabbing: three open ports, each with the banner its service sent](assets/scan.svg)
+
 ## Usage
 
 ```bash
